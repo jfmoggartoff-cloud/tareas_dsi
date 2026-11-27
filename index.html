@@ -595,6 +595,7 @@ const COLORS=['#2F6FB3','#8A4FB5','#1F8A7A','#B5651D','#5B6B2E','#B03A6F','#3C5A
 const S={tareas:new Map(),personas:new Map(),readyT:false,readyP:false};
 const ready=()=>S.readyT&&S.readyP;
 let DB=null, MODE='init', canWrite=true, DOWN=null, VIEW='backlog';
+const OUTSIDE=!(window.claude&&window.claude.use);
 const UI=Object.assign({persona:'',vista:'activas',orden:'fin',zoom:'mes',agrupar:'tarea',eqOrden:'carga',blModo:'tablero'},lsGet('encargos-dsi-ui')||{});
 UI.q='';
 const saveUI=()=>{const {q,...r}=UI;lsSet('encargos-dsi-ui',r);};
@@ -1087,8 +1088,8 @@ function renderCargar(){
   const ejT=[...S.tareas.values()].filter(t=>t.ejemplo).length,ejP=[...S.personas.values()].filter(p=>p.ejemplo).length;
   const z=$('#ej-zone');
   if(!z.querySelector('.del-confirm'))z.innerHTML=(ejT||ejP)?`<button type="button" class="btn ghost danger" data-ej>Quitar datos de ejemplo (${ejT} encargos, ${ejP} personas)</button>`:'';
-  $('#exp').hidden=!DOWN;
-  if(!DOWN&&!(ejT||ejP))$('#c-extra').hidden=true;else $('#c-extra').hidden=false;
+  $('#exp').hidden=!DOWN&&!OUTSIDE;
+  if(!DOWN&&!OUTSIDE&&!(ejT||ejP))$('#c-extra').hidden=true;else $('#c-extra').hidden=false;
 }
 function initNewForm(){$('#nf-inicio').value=fromDN(TODAY);$('#nf-fin').value=fromDN(TODAY+30);$('#nf-estado').value='pendiente';}
 initNewForm();
@@ -1178,11 +1179,13 @@ $('#bulk-go').addEventListener('click',()=>{
 
 /* exportar */
 $('#exp').addEventListener('click',async()=>{
-  if(!DOWN)return;
+  if(!DOWN&&!OUTSIDE)return;
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const head=['Encargo','Encargado por','Responsables','Inicio','Fin','Estado','Prioridad','Avance %','Plazo','Descripción'];
   const lines=sortTasks([...S.tareas.values()]).map(t=>[t.titulo,t.origen,resp(t).map(pName).join('; '),t.inicio,t.fin,isLate(t)?'Atrasado':EST_L[t.estado]||'',PRIO_L[t.prioridad]||'',+t.avance||0,due(t).t,t.descripcion].map(q).join(';'));
-  try{await DOWN.save({filename:`encargos-dsi-${fromDN(TODAY)}.csv`,data:new Blob(['﻿'+[head.map(q).join(';'),...lines].join('\r\n')],{type:'text/csv'})});toast('Archivo listo.');}
+  const filename=`encargos-dsi-${fromDN(TODAY)}.csv`,blob=new Blob(['﻿'+[head.map(q).join(';'),...lines].join('\r\n')],{type:'text/csv'});
+  if(!DOWN){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);toast('Archivo listo.');return;}
+  try{await DOWN.save({filename,data:blob});toast('Archivo listo.');}
   catch(e){if(e&&e.code!=='declined')toast('No se pudo descargar el archivo.');}
 });
 
@@ -1223,15 +1226,38 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTi
 
 /* ================= inicio ================= */
 function snapToMap(snap,map){map.clear();snap.docs.forEach(d=>{if(d.exists)map.set(d.id,Object.assign({id:d.id},d.data()));});}
+/* Datos de ejemplo para la versión fuera de Claude (fechas relativas a hoy) */
+function sampleData(){
+  const d=n=>fromDN(TODAY+n), now=new Date().toISOString();
+  const P=(id,nombre,funcion,equipo,color)=>({id,nombre,funcion,equipo,color,ejemplo:true,creada:now});
+  const T=(id,titulo,origen,responsables,i,f,estado,prioridad,avance,descripcion)=>({id,titulo,origen,responsables,inicio:d(i),fin:d(f),estado,prioridad,avance,descripcion:descripcion||'',ejemplo:true,creada:now,actualizada:now});
+  return{personas:[
+    P('ej-p1','Especialista Uno','Promoción de inversiones','Promoción',0),
+    P('ej-p2','Especialista Dos','Atención al inversionista','Facilitación',1),
+    P('ej-p3','Analista Tres','Análisis económico','Estudios Económicos',2),
+    P('ej-p4','Coordinación Cuatro','Relaciones internacionales','Internacional',3),
+    P('ej-p5','Especialista Cinco','Seguimiento post inversión','Post Inversión',4)
+  ],tareas:[
+    T('ej-t1','Estrategia de promoción de la cartera del próximo año','Dirección Ejecutiva',['ej-p1','ej-p4'],-17,21,'curso','alta',40,'Ejemplo: priorizar proyectos y mercados objetivo.'),
+    T('ej-t2','Informe trimestral de atenciones al inversionista','Gerencia General',['ej-p2'],-7,7,'curso','media',60),
+    T('ej-t3','Agenda del roadshow internacional','Dirección Ejecutiva',['ej-p4'],4,63,'pendiente','alta',0),
+    T('ej-t4','Actualización del POI de la DSI','Consejo Directivo',['ej-p3','ej-p1'],-25,-2,'riesgo','alta',70,'Ejemplo de encargo atrasado.'),
+    T('ej-t5','Encuesta de satisfacción post inversión','Gerencia General',['ej-p5'],10,49,'pendiente','media',0),
+    T('ej-t6','Base de datos de inversionistas en el CRM','Dirección Ejecutiva',['ej-p2','ej-p5'],-43,3,'curso','media',80),
+    T('ej-t7','Nota técnica de clima de inversión','Consejo Directivo',['ej-p3'],-57,-28,'completada','baja',100),
+    T('ej-t8','Ficha de proyectos para misión comercial','Dirección Ejecutiva',['ej-p1'],-3,12,'pausa','baja',20,'Ejemplo: en pausa a la espera de información.')
+  ]};
+}
 async function init(){
   let db=null,user=null;
   try{if(window.claude&&window.claude.use){[db,user,DOWN]=await Promise.all([window.claude.use('db'),window.claude.use('user').catch(()=>null),window.claude.use('downloads').catch(()=>null)]);}}catch(e){db=null;}
   if(!db){
     MODE='local';
-    const L=lsGet('encargos-dsi-local');
-    if(L){(L.tareas||[]).forEach(t=>t&&t.id&&S.tareas.set(t.id,t));(L.personas||[]).forEach(p=>p&&p.id&&S.personas.set(p.id,p));}
+    let L=lsGet('encargos-dsi-local');
+    if(!L){L=sampleData();lsSet('encargos-dsi-local',L);}
+    (L.tareas||[]).forEach(t=>t&&t.id&&S.tareas.set(t.id,t));(L.personas||[]).forEach(p=>p&&p.id&&S.personas.set(p.id,p));
     S.readyT=S.readyP=true;
-    showBanner('Modo sin conexión: los cambios se guardan solo en este navegador. Abre el enlace publicado para trabajar con los datos compartidos del equipo.');
+    showBanner('Versión de demostración: los cambios se guardan solo en este navegador y no se comparten con nadie. Puedes probar todo libremente.');
     setSync();render();return;
   }
   DB=db;MODE='db';setSync();

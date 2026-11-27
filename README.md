@@ -19,9 +19,11 @@ Funciona en computadora y en celular. Tiene modo claro y oscuro según el equipo
 La herramienta tiene dos modos y elige uno sola al abrirse:
 
 1. **Enlace publicado en Claude** (modo principal). Los datos se guardan en una base compartida y privada: todos los que tienen acceso ven los mismos encargos y los cambios al instante.
-2. **Fuera de Claude** (por ejemplo, GitHub Pages o el archivo abierto en el navegador). Los cambios se guardan solo en ese navegador, en `localStorage`. Otra persona u otro equipo no los ve. La página lo avisa con una franja amarilla.
+2. **Fuera de Claude** (por ejemplo, GitHub Pages o el archivo abierto en el navegador): es una **versión de demostración**. La primera vez que se abre, carga 8 encargos y 5 personas de ejemplo para mostrar todas las funciones. Las fechas se calculan a partir del día en que se abre: siempre hay encargos en curso, uno atrasado, uno en pausa y uno completado. Los cambios se guardan solo en ese navegador, en `localStorage`, y nadie más los ve. La página lo avisa con una franja amarilla.
 
-Este repositorio **no contiene datos**: no hay encargos ni nombres de personas en ningún archivo.
+Los ejemplos son ficticios (por ejemplo, "Especialista Uno") y llevan la etiqueta **Ejemplo**. Se quitan desde *Cargar datos → Exportar y limpiar*. Para volver a verlos, borra los datos del sitio en el navegador y recarga la página.
+
+Este repositorio **no contiene datos reales**: no hay encargos reales ni nombres de personas en ningún archivo.
 
 > Importante: si en el futuro se agregan datos al repositorio y este es público, cualquiera en internet podría leerlos. Los encargos de la alta dirección deben seguir en el enlace de Claude o en un servidor institucional.
 
